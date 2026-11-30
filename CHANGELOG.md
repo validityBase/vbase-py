@@ -32,9 +32,11 @@ for prior changes.
   `Web3HTTPCommitmentService`, so its `ConnectionError` is raised sooner.
 - `Web3HTTPIndexingService` retries its block lookups, chain ID reads, and
   latest-block reads like its event queries, and `find_user_sets()` reads each
-  block once. These requests are no longer retried by web3's HTTP provider as
-  well as by the SDK: an event query that kept failing with HTTP 429 sent 25
-  requests instead of 5.
+  block once. Its `RETRY_TRIES`, `RETRY_DELAY`, and `RETRY_BACKOFF` settings
+  now apply to all of these requests and are their only retries, because
+  web3's HTTP provider no longer retries them too. Before, an event query that
+  kept failing with HTTP 429 sent 25 requests; with the default settings, it
+  now sends 5.
 - Raise `RuntimeError` when the receipt of a batch commitment, from
   `add_sets_objects_batch()` or `add_set_objects_batch()`, does not have one
   `AddObject` event per object, for example because a forwarded commitment
