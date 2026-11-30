@@ -72,7 +72,7 @@ class Web3HTTPCommitmentServiceTest(Web3HTTPCommitmentService, CommitmentService
     def add_sets_objects_with_timestamps_batch(
         self, set_cids: List[str], object_cids: List[str], timestamps: List[str]
     ) -> List[dict]:
-        _LOG.debug("Sending transaction to addSetObjectWithTimestamp")
+        _LOG.debug("Sending transaction to addSetsObjectsWithTimestampsBatch")
         tx_hash = self.csc.functions.addSetsObjectsWithTimestampsBatch(
             # Strings get converted to bytes32 by Web3.
             set_cids,
@@ -80,12 +80,12 @@ class Web3HTTPCommitmentServiceTest(Web3HTTPCommitmentService, CommitmentService
             [self.convert_timestamp_str_to_chain(ts) for ts in timestamps],
         ).transact()
         receipt = self.w3.eth.wait_for_transaction_receipt(tx_hash)
-        return self._add_sets_objects_batch_worker(receipt)
+        return self._add_sets_objects_batch_worker(receipt, len(object_cids))
 
     def add_set_objects_with_timestamps_batch(
         self, set_cid: str, object_cids: List[str], timestamps: List[str]
     ) -> List[dict]:
-        _LOG.debug("Sending transaction to addSetObjectWithTimestamp")
+        _LOG.debug("Sending transaction to addSetObjectsWithTimestampsBatch")
         tx_hash = self.csc.functions.addSetObjectsWithTimestampsBatch(
             # Strings get converted to bytes32 by Web3.
             set_cid,
@@ -93,4 +93,4 @@ class Web3HTTPCommitmentServiceTest(Web3HTTPCommitmentService, CommitmentService
             [self.convert_timestamp_str_to_chain(ts) for ts in timestamps],
         ).transact()
         receipt = self.w3.eth.wait_for_transaction_receipt(tx_hash)
-        return self._add_sets_objects_batch_worker(receipt)
+        return self._add_sets_objects_batch_worker(receipt, len(object_cids))
