@@ -257,7 +257,11 @@ class VBaseDataset(ABC):
         - Producer back-fills history for 1/1, 1/2, 1/3 and adds their commitments.
 
         :param record_data_list: The list of records' data.
-        :return: The commitment log list containing commitment receipts.
+        :return: The commitment log list containing commitment receipts, one per
+            record. An empty record_data_list returns an empty list without
+            sending a transaction.
+        :raises RuntimeError: If the transaction receipt does not have one
+            AddObject event per record.
         """
         assert self.access == _Access.WRITE
         # Build and submit commitment to get the timestamps.

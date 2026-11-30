@@ -241,7 +241,12 @@ class VBaseClient:
 
         :param set_cids: The hashes of the sets containing the objects.
         :param object_cids: The hashes to record.
-        :return: The commitment log list containing commitment receipts.
+        :return: The commitment log list containing commitment receipts, one per
+            object. An empty batch returns an empty list without sending a
+            transaction.
+        :raises ValueError: If set_cids and object_cids differ in length.
+        :raises RuntimeError: If the transaction receipt does not have one
+            AddObject event per object.
         """
         return self.commitment_service.add_sets_objects_batch(set_cids, object_cids)
 
@@ -253,7 +258,11 @@ class VBaseClient:
 
         :param set_cid: The CID of the set containing the objects.
         :param object_cids: The hashes to record.
-        :return: The commitment log list containing commitment receipts.
+        :return: The commitment log list containing commitment receipts, one per
+            object. An empty batch returns an empty list without sending a
+            transaction.
+        :raises RuntimeError: If the transaction receipt does not have one
+            AddObject event per object.
         """
         return self.commitment_service.add_set_objects_batch(set_cid, object_cids)
 
