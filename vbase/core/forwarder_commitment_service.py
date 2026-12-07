@@ -79,6 +79,13 @@ class RequestType(Enum):
 class ForwarderCommitmentService(Web3CommitmentService):
     """Commitment service accessible using a forwarder API endpoint."""
 
+    # A revert discards all of a call's events, and the forwarder's execute
+    # transaction succeeds even when the commitment call reverts.
+    _NO_EVENTS_HINT = (
+        "The forwarded commitment call may have reverted, for example for a "
+        "set that the user has not added."
+    )
+
     # pylint: disable-msg=too-many-arguments
     def __init__(
         self,
@@ -383,8 +390,7 @@ class ForwarderCommitmentService(Web3CommitmentService):
                 request_type=RequestType.POST,
                 data={
                     "forwardRequest": forward_request,
-                    # hexbytes 1.x (shipped with web3 v7) dropped the '0x' prefix from
-                    # HexBytes.hex(); the forwarder requires it, so prepend explicitly.
+                    # bytes.hex() has no "0x" prefix, and the forwarder requires one.
                     "signature": "0x" + bytes(signature.signature).hex(),
                 },
             )
@@ -518,26 +524,30 @@ class ForwarderCommitmentService(Web3CommitmentService):
     def add_sets_objects_batch(
         self, set_cids: List[str], object_cids: List[str]
     ) -> List[dict]:
+        if self._is_empty_batch(object_cids, set_cids):
+            return []
         _LOG.debug("Sending transaction to addSetsObjectsBatch")
         receipt = self._post_execute(
             fn_name="addSetsObjectsBatch",
             args=[set_cids, object_cids],
         )
-        return self._add_sets_objects_batch_worker(receipt)
+        return self._add_sets_objects_batch_worker(receipt, len(object_cids))
 
     def add_set_objects_batch(self, set_cid: str, object_cids: List[str]) -> List[dict]:
+        if self._is_empty_batch(object_cids):
+            return []
         _LOG.debug("Sending transaction to addSetObjectsBatch")
         receipt = self._post_execute(
             fn_name="addSetObjectsBatch",
             args=[set_cid, object_cids],
         )
-        return self._add_sets_objects_batch_worker(receipt)
+        return self._add_sets_objects_batch_worker(receipt, len(object_cids))
 
     def verify_user_set_objects(
         self, user: str, set_cid: str, user_set_object_cid_sum: str
     ) -> bool:
         user = self.w3.to_checksum_address(user)
-        # verifyUserSetObjectsCidSum setObjectHashSum argument is uint256.
+        # The userSetObjectsCidSum argument of verifyUserSetObjectsCidSum is uint256.
         user_set_object_cid_sum = int(user_set_object_cid_sum, base=16)
         function_data = self.csc.encode_abi(
             "verifyUserSetObjectsCidSum",
