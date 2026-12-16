@@ -6,17 +6,12 @@ comprise one or more records (objects) belonging to a set.
 """
 
 import hashlib
-import io
 import json
 import logging
-import os
-import socket
-import stat
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
-from http.client import HTTPResponse
-from tempfile import SpooledTemporaryFile
-from typing import Any, BinaryIO, Dict, List, Optional, Protocol, Tuple, Union, cast
+from functools import partial
+from typing import Any, BinaryIO, Dict, List, Optional, Tuple, Union
 
 from vbase.utils.crypto_utils import float_to_field, hash_typed_values, string_to_u64_id
 from vbase.utils.log import get_default_logger
@@ -291,68 +286,6 @@ class VBasePortfolioObject(VBaseObject):
         )
 
 
-class _ByteReader(Protocol):  # pylint: disable=too-few-public-methods
-    """Minimum interface for a binary response body."""
-
-    def read(self, size: int, /) -> Optional[bytes]:
-        """Read at most size bytes, or return None if the read would block."""
-        ...
-
-
-def _stream_socket(stream: _ByteReader) -> Optional[socket.socket]:
-    """Identify sockets behind standard binary readers and HTTP responses."""
-    source = stream.fp if isinstance(stream, HTTPResponse) else stream
-    raw = source.raw if isinstance(source, io.BufferedReader) else source
-    # SocketIO has no public accessor for the socket's timeout mode.
-    return getattr(raw, "_sock", None) if isinstance(raw, socket.SocketIO) else None
-
-
-def _is_nonblocking(stream: _ByteReader) -> bool:
-    """Check the read mode without treating Winsock handles as file descriptors."""
-    sock = _stream_socket(stream)
-    if os.name == "nt" and sock is not None:
-        return not sock.getblocking()
-
-    # Calling fileno() on a spooled file forces it onto disk.
-    if not hasattr(os, "get_blocking") or isinstance(stream, SpooledTemporaryFile):
-        return False
-    if not hasattr(stream, "fileno"):
-        return False
-    try:
-        descriptor = stream.fileno()
-    except (AttributeError, OSError):
-        return False
-    if os.name == "nt" and not stat.S_ISFIFO(os.fstat(descriptor).st_mode):
-        return False
-    # POSIX sockets with a positive timeout use a non-blocking descriptor.
-    return not os.get_blocking(descriptor) and not (sock and sock.gettimeout())
-
-
-class _BlockingReader:
-    """Adapt bounded binary reads to file_digest without owning the stream."""
-
-    def __init__(self, stream: _ByteReader):
-        if isinstance(stream, io.TextIOBase):
-            raise ValueError("Expected a binary stream.")
-        if _is_nonblocking(stream):
-            raise BlockingIOError("CID calculation requires a blocking stream.")
-        self._stream = stream
-
-    def readable(self) -> bool:
-        """Some S3 response bodies support read(size) without readable()."""
-        return True
-
-    def readinto(self, buffer: bytearray) -> int:
-        """Reject would-block results before file_digest can hash stale bytes."""
-        data = self._stream.read(len(buffer))
-        if data is None:
-            raise BlockingIOError("Stream read would block.")
-        if not isinstance(data, bytes) or len(data) > len(buffer):
-            raise ValueError("Expected a bounded binary read.")
-        buffer[: len(data)] = data
-        return len(data)
-
-
 class VBaseBytesObject(VBaseObject):
     """A binary (bytes) object for opaque binary data (e.g., PDFs, images)."""
 
@@ -375,34 +308,26 @@ class VBaseBytesObject(VBaseObject):
         return VBaseBytesObject.get_cid_for_stream((record_data,))
 
     @staticmethod
-    def get_cid_for_stream(
-        stream: Union[BinaryIO, _ByteReader, Iterable[bytes]],
-    ) -> str:
-        """Return the same CID as ``get_cid_for_data`` for the same bytes.
+    def get_cid_for_stream(stream: Union[BinaryIO, Iterable[bytes]]) -> str:
+        """Return the CID of a byte stream without holding it in memory.
 
-        :param stream: A blocking binary file, a body supporting bounded
-            ``read(size)`` calls, or an iterable of ordered byte chunks.
-            For third-party HTTP clients, prefer their byte chunk iterators.
-            Pass the stream unread. ``io.BytesIO`` uses its entire buffer;
-            other files are read from their current position.
-        :return: The CID of the bytes read, including the empty input case.
-        :raises BlockingIOError: If a non-blocking stream is detected
-            or a read would block.
+        The CID equals ``get_cid_for_data`` of the same bytes.
 
-        The caller closes the stream and checks its length. Read errors
-        propagate. For bytes already in memory, use ``get_cid_for_data``
-        directly to avoid a possible buffer copy.
+        :param stream: A blocking binary file object, such as
+            ``open(path, "rb")`` or an S3 object body, read from its current
+            position in 1 MiB blocks, or an iterable of ``bytes`` chunks in
+            order. An empty stream gives the CID of empty data.
+        :return: The CID generated.
+
+        The caller opens and closes the stream and checks its length.
+        If reading fails, the error propagates and no CID is returned.
         """
-        if isinstance(stream, io.BytesIO):
-            stream = (stream.getvalue(),)
         if hasattr(stream, "read"):
-            digest = hashlib.file_digest(
-                _BlockingReader(cast(_ByteReader, stream)), hashlib.sha3_256
-            )
-        else:
-            digest = hashlib.sha3_256()
-            for chunk in stream:
-                digest.update(chunk)
+            # A read that would block returns None, which update() rejects.
+            stream = iter(partial(stream.read, 1024 * 1024), b"")
+        digest = hashlib.sha3_256()
+        for chunk in stream:
+            digest.update(chunk)
         return "0x" + digest.hexdigest()
 
 
