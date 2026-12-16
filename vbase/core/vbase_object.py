@@ -9,6 +9,7 @@ import hashlib
 import json
 import logging
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 from vbase.utils.crypto_utils import float_to_field, hash_typed_values, string_to_u64_id
@@ -302,7 +303,20 @@ class VBaseBytesObject(VBaseObject):
 
     @staticmethod
     def get_cid_for_data(record_data: bytes) -> str:
-        return "0x" + hashlib.sha3_256(record_data).hexdigest()
+        """Return the CID of a complete byte string."""
+        return VBaseBytesObject.get_cid_for_chunks((record_data,))
+
+    @staticmethod
+    def get_cid_for_chunks(chunks: Iterable[bytes]) -> str:
+        """Hash ordered byte chunks in one pass without buffering the object.
+
+        An empty iterable represents an empty object. The caller owns the
+        stream and is responsible for checking its length and closing it.
+        """
+        digest = hashlib.sha3_256()
+        for chunk in chunks:
+            digest.update(chunk)
+        return "0x" + digest.hexdigest()
 
 
 VBASE_OBJECT_TYPES = {
