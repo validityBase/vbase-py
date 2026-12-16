@@ -2,9 +2,11 @@
 
 import io
 import os
+import socket
 import tarfile
 import tempfile
 import unittest
+from http.client import HTTPResponse
 from unittest.mock import Mock, patch
 
 from vbase.core.vbase_object import VBaseBytesObject
@@ -157,6 +159,71 @@ class TestBytesObject(unittest.TestCase):
             with patch.object(stream, "readinto", return_value=None):
                 with self.assertRaises(BlockingIOError):
                     VBaseBytesObject.get_cid_for_stream(stream)
+
+    def test_socket_timeout_stream(self):
+        """A positive timeout still gives synchronous reads."""
+        for buffering in (0, -1):
+            with self.subTest(buffering=buffering):
+                reader, writer = socket.socketpair()
+                with reader, writer:
+                    reader.settimeout(1)
+                    writer.sendall(b"abc")
+                    writer.shutdown(socket.SHUT_WR)
+                    with reader.makefile("rb", buffering=buffering) as stream:
+                        self.assertEqual(
+                            VBaseBytesObject.get_cid_for_stream(stream),
+                            VBaseBytesObject.get_cid_for_data(b"abc"),
+                        )
+
+    def test_http_response_with_timeout(self):
+        """Hash the response body even when its socket uses a timeout."""
+        reader, writer = socket.socketpair()
+        with reader, writer:
+            reader.settimeout(1)
+            writer.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nabc")
+            with HTTPResponse(reader) as response:
+                response.begin()
+                self.assertEqual(
+                    VBaseBytesObject.get_cid_for_stream(response),
+                    VBaseBytesObject.get_cid_for_data(b"abc"),
+                )
+
+    def test_windows_socket_handles_are_not_file_descriptors(self):
+        """Windows sockets must work with or without os.get_blocking."""
+        for has_get_blocking in (False, True):
+            for timeout in (None, 1, 0):
+                with self.subTest(has_get_blocking=has_get_blocking, timeout=timeout):
+                    reader, writer = socket.socketpair()
+                    with reader, writer, patch("vbase.core.vbase_object.os") as win:
+                        win.name = "nt"
+                        if not has_get_blocking:
+                            del win.get_blocking
+                        win.fstat.side_effect = OSError("Invalid file descriptor")
+                        reader.settimeout(timeout)
+                        writer.sendall(b"abc")
+                        writer.shutdown(socket.SHUT_WR)
+                        with reader.makefile("rb") as stream:
+                            if timeout == 0:
+                                with self.assertRaises(BlockingIOError):
+                                    VBaseBytesObject.get_cid_for_stream(stream)
+                                self.assertEqual(stream.read(3), b"abc")
+                            else:
+                                self.assertEqual(
+                                    VBaseBytesObject.get_cid_for_stream(stream),
+                                    VBaseBytesObject.get_cid_for_data(b"abc"),
+                                )
+                        win.fstat.assert_not_called()
+
+    def test_nonblocking_socket_rejected_before_reading(self):
+        """A zero timeout must not allow even a ready socket to be consumed."""
+        reader, writer = socket.socketpair()
+        with reader, writer:
+            reader.setblocking(False)
+            writer.sendall(b"abc")
+            with reader.makefile("rb") as stream:
+                with self.assertRaises(BlockingIOError):
+                    VBaseBytesObject.get_cid_for_stream(stream)
+                self.assertEqual(stream.read(3), b"abc")
 
     @unittest.skipUnless(os.name == "posix", "Requires POSIX pipe descriptors")
     def test_nonblocking_pipe_rejected_before_reading(self):

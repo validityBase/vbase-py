@@ -10,9 +10,11 @@ import io
 import json
 import logging
 import os
+import socket
 import stat
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
+from http.client import HTTPResponse
 from tempfile import SpooledTemporaryFile
 from typing import Any, BinaryIO, Dict, List, Optional, Protocol, Tuple, Union, cast
 
@@ -297,29 +299,43 @@ class _ByteReader(Protocol):  # pylint: disable=too-few-public-methods
         ...
 
 
+def _stream_socket(stream: _ByteReader) -> Optional[socket.socket]:
+    """Identify sockets behind standard binary readers and HTTP responses."""
+    source = stream.fp if isinstance(stream, HTTPResponse) else stream
+    raw = source.raw if isinstance(source, io.BufferedReader) else source
+    # SocketIO has no public accessor for the socket's timeout mode.
+    return getattr(raw, "_sock", None) if isinstance(raw, socket.SocketIO) else None
+
+
+def _is_nonblocking(stream: _ByteReader) -> bool:
+    """Check the read mode without treating Winsock handles as file descriptors."""
+    sock = _stream_socket(stream)
+    if os.name == "nt" and sock is not None:
+        return not sock.getblocking()
+
+    # Calling fileno() on a spooled file forces it onto disk.
+    if not hasattr(os, "get_blocking") or isinstance(stream, SpooledTemporaryFile):
+        return False
+    if not hasattr(stream, "fileno"):
+        return False
+    try:
+        descriptor = stream.fileno()
+    except (AttributeError, OSError):
+        return False
+    if os.name == "nt" and not stat.S_ISFIFO(os.fstat(descriptor).st_mode):
+        return False
+    # POSIX sockets with a positive timeout use a non-blocking descriptor.
+    return not os.get_blocking(descriptor) and not (sock and sock.gettimeout())
+
+
 class _BlockingReader:
     """Adapt bounded binary reads to file_digest without owning the stream."""
 
     def __init__(self, stream: _ByteReader):
         if isinstance(stream, io.TextIOBase):
             raise ValueError("Expected a binary stream.")
-        # Calling fileno() on a spooled file forces it onto disk.
-        if (
-            hasattr(os, "get_blocking")
-            and not isinstance(stream, SpooledTemporaryFile)
-            and hasattr(stream, "fileno")
-        ):
-            try:
-                descriptor = stream.fileno()
-            except (AttributeError, OSError):
-                pass
-            else:
-                # On Windows get_blocking only supports pipes.
-                supported = os.name != "nt" or stat.S_ISFIFO(
-                    os.fstat(descriptor).st_mode
-                )
-                if supported and not os.get_blocking(descriptor):
-                    raise BlockingIOError("CID calculation requires a blocking stream.")
+        if _is_nonblocking(stream):
+            raise BlockingIOError("CID calculation requires a blocking stream.")
         self._stream = stream
 
     def readable(self) -> bool:
@@ -366,10 +382,11 @@ class VBaseBytesObject(VBaseObject):
 
         :param stream: A blocking binary file, a body supporting bounded
             ``read(size)`` calls, or an iterable of ordered byte chunks.
+            For third-party HTTP clients, prefer their byte chunk iterators.
             Pass the stream unread. ``io.BytesIO`` uses its entire buffer;
             other files are read from their current position.
         :return: The CID of the bytes read, including the empty input case.
-        :raises BlockingIOError: If a non-blocking descriptor is detected
+        :raises BlockingIOError: If a non-blocking stream is detected
             or a read would block.
 
         The caller closes the stream and checks its length. Read errors
