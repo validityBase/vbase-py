@@ -6,11 +6,15 @@ comprise one or more records (objects) belonging to a set.
 """
 
 import hashlib
+import io
 import json
 import logging
+import os
+import stat
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
-from typing import Any, Dict, List, Optional, Tuple, Union
+from tempfile import SpooledTemporaryFile
+from typing import Any, BinaryIO, Dict, List, Optional, Protocol, Tuple, Union, cast
 
 from vbase.utils.crypto_utils import float_to_field, hash_typed_values, string_to_u64_id
 from vbase.utils.log import get_default_logger
@@ -285,6 +289,54 @@ class VBasePortfolioObject(VBaseObject):
         )
 
 
+class _ByteReader(Protocol):  # pylint: disable=too-few-public-methods
+    """Minimum interface for a binary response body."""
+
+    def read(self, size: int, /) -> Optional[bytes]:
+        """Read at most size bytes, or return None if the read would block."""
+        ...
+
+
+class _BlockingReader:
+    """Adapt bounded binary reads to file_digest without owning the stream."""
+
+    def __init__(self, stream: _ByteReader):
+        if isinstance(stream, io.TextIOBase):
+            raise ValueError("Expected a binary stream.")
+        # Calling fileno() on a spooled file forces it onto disk.
+        if (
+            hasattr(os, "get_blocking")
+            and not isinstance(stream, SpooledTemporaryFile)
+            and hasattr(stream, "fileno")
+        ):
+            try:
+                descriptor = stream.fileno()
+            except (AttributeError, OSError):
+                pass
+            else:
+                # On Windows get_blocking only supports pipes.
+                supported = os.name != "nt" or stat.S_ISFIFO(
+                    os.fstat(descriptor).st_mode
+                )
+                if supported and not os.get_blocking(descriptor):
+                    raise BlockingIOError("CID calculation requires a blocking stream.")
+        self._stream = stream
+
+    def readable(self) -> bool:
+        """Some S3 response bodies support read(size) without readable()."""
+        return True
+
+    def readinto(self, buffer: bytearray) -> int:
+        """Reject would-block results before file_digest can hash stale bytes."""
+        data = self._stream.read(len(buffer))
+        if data is None:
+            raise BlockingIOError("Stream read would block.")
+        if not isinstance(data, bytes) or len(data) > len(buffer):
+            raise ValueError("Expected a bounded binary read.")
+        buffer[: len(data)] = data
+        return len(data)
+
+
 class VBaseBytesObject(VBaseObject):
     """A binary (bytes) object for opaque binary data (e.g., PDFs, images)."""
 
@@ -304,18 +356,36 @@ class VBaseBytesObject(VBaseObject):
     @staticmethod
     def get_cid_for_data(record_data: bytes) -> str:
         """Return the CID of a complete byte string."""
-        return VBaseBytesObject.get_cid_for_chunks((record_data,))
+        return VBaseBytesObject.get_cid_for_stream((record_data,))
 
     @staticmethod
-    def get_cid_for_chunks(chunks: Iterable[bytes]) -> str:
-        """Hash ordered byte chunks in one pass without buffering the object.
+    def get_cid_for_stream(
+        stream: Union[BinaryIO, _ByteReader, Iterable[bytes]],
+    ) -> str:
+        """Return the same CID as ``get_cid_for_data`` for the same bytes.
 
-        An empty iterable represents an empty object. The caller owns the
-        stream and is responsible for checking its length and closing it.
+        :param stream: A blocking binary file, a body supporting bounded
+            ``read(size)`` calls, or an iterable of ordered byte chunks.
+            Pass the stream unread. ``io.BytesIO`` uses its entire buffer;
+            other files are read from their current position.
+        :return: The CID of the bytes read, including the empty input case.
+        :raises BlockingIOError: If a non-blocking descriptor is detected
+            or a read would block.
+
+        The caller closes the stream and checks its length. Read errors
+        propagate. For bytes already in memory, use ``get_cid_for_data``
+        directly to avoid a possible buffer copy.
         """
-        digest = hashlib.sha3_256()
-        for chunk in chunks:
-            digest.update(chunk)
+        if isinstance(stream, io.BytesIO):
+            stream = (stream.getvalue(),)
+        if hasattr(stream, "read"):
+            digest = hashlib.file_digest(
+                _BlockingReader(cast(_ByteReader, stream)), hashlib.sha3_256
+            )
+        else:
+            digest = hashlib.sha3_256()
+            for chunk in stream:
+                digest.update(chunk)
         return "0x" + digest.hexdigest()
 
 
