@@ -10,6 +10,12 @@ for prior changes.
 
 ## [Unreleased]
 
+### Added
+
+- `VBaseBytesObject.get_cid_for_chunks()` computes a file's CID from ordered
+  byte chunks without loading the entire file into memory. It returns the same
+  CID as `get_cid_for_data()` for the same bytes (#170).
+
 ### Changed
 
 - Link the README to the contributor and development guides instead of
