@@ -10,6 +10,13 @@ for prior changes.
 
 ## [Unreleased]
 
+### Added
+
+- `VBaseBytesObject.get_cid_for_stream()` computes a CID from a blocking
+  binary stream or an iterable of byte chunks. It reads files in bounded
+  blocks and returns the same CID as `get_cid_for_data()` for the same bytes
+  (#170).
+
 ### Changed
 
 - Link the README to the contributor and development guides instead of
