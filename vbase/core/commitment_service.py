@@ -33,12 +33,11 @@ class CommitmentService(ABC):
         Syntactic sugar for initializing new commitment objects using settings
         stored in a .env file or in environment variables.
 
-        :param dotenv_path: Path to the .env file.
-            Below is the default treatment that should be appropriate in most scenarios:
-            - If called with no arguments, or if the default None dotenv_path is specified,
-                default to the existing environment variables.
-            - If dotenv_path is specified, attempt to load environment variables from the file.
-        :return: The dictionary of arguments.
+        :param dotenv_path: Path to a .env file. If given, the variables in the
+            file are loaded and override existing environment variables; a
+            missing file is ignored without an error. If None, the default, the
+            existing environment variables are used.
+        :return: The commitment service created.
         """
 
     @abstractmethod
@@ -169,7 +168,12 @@ class CommitmentService(ABC):
 
         :param set_cids: The hashes of the sets containing the objects.
         :param object_cids: The hashes to record.
-        :return: The commitment logs containing commitment receipts.
+        :return: The commitment logs containing commitment receipts, one per
+            object. An empty batch returns an empty list without sending a
+            transaction.
+        :raises ValueError: If set_cids and object_cids differ in length.
+        :raises RuntimeError: If the transaction receipt does not have one
+            AddObject event per object.
         """
 
     @abstractmethod
@@ -179,9 +183,13 @@ class CommitmentService(ABC):
         It does not specify how a hash is built and does not provide
         a schema for hashing complex information.
 
-        :param set_cid: The hashes of the sets containing the objects.
+        :param set_cid: The CID of the set containing the objects.
         :param object_cids: The hashes to record.
-        :return: The commitment logs containing commitment receipts.
+        :return: The commitment logs containing commitment receipts, one per
+            object. An empty batch returns an empty list without sending a
+            transaction.
+        :raises RuntimeError: If the transaction receipt does not have one
+            AddObject event per object.
         """
 
     @abstractmethod

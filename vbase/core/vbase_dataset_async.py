@@ -36,7 +36,7 @@ class VBaseDatasetAsync(VBaseDataset):
         # Use run_in_executor to run the long-running sync __init__ in a separate thread.
         # This way, the caller can await the completion of the operation
         # without blocking the event loop.
-        # A similar technique will be used for the other long-running blocking calls.
+        # The other async methods use the same technique.
         loop = asyncio.get_event_loop()
         dataset = await loop.run_in_executor(None, lambda: cls(*args, **kwargs))
         return dataset
@@ -53,8 +53,8 @@ class VBaseDatasetAsync(VBaseDataset):
         return cl
 
     async def add_records_batch_async(self, record_data_list: List[any]) -> List[dict]:
-        """Add a record to a VBase dataset object asynchronously.
-        Offloads add_record execution to the default event loop's executor.
+        """Add a batch of records to a VBase dataset object asynchronously.
+        Offloads add_records_batch execution to the default event loop's executor.
 
         :param record_data_list: The list of records' data.
         :return: The commitment log list containing commitment receipts.
@@ -109,8 +109,8 @@ class VBaseDatasetAsync(VBaseDataset):
         to the default event loop's executor.
 
         :return: A tuple containing success and log:
-            - success: true if all record commitments have been verified; false otherwise
-            - l_log: a list log of verification explaining any failures
+            - success: True if all record commitments have been verified; False otherwise.
+            - l_log: A list log of verification explaining any failures.
         """
         loop = asyncio.get_event_loop()
         cls = await loop.run_in_executor(None, self.verify_commitments)

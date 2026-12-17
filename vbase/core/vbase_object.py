@@ -9,7 +9,9 @@ import hashlib
 import json
 import logging
 from abc import ABC, abstractmethod
-from typing import Any, Dict, List, Optional, Tuple, Union
+from collections.abc import Iterable
+from functools import partial
+from typing import Any, BinaryIO, Dict, List, Optional, Tuple, Union
 
 from vbase.utils.crypto_utils import float_to_field, hash_typed_values, string_to_u64_id
 from vbase.utils.log import get_default_logger
@@ -302,7 +304,31 @@ class VBaseBytesObject(VBaseObject):
 
     @staticmethod
     def get_cid_for_data(record_data: bytes) -> str:
-        return "0x" + hashlib.sha3_256(record_data).hexdigest()
+        """Return the CID of a complete byte string."""
+        return VBaseBytesObject.get_cid_for_stream((record_data,))
+
+    @staticmethod
+    def get_cid_for_stream(stream: Union[BinaryIO, Iterable[bytes]]) -> str:
+        """Return the CID of a byte stream without holding it in memory.
+
+        The CID equals ``get_cid_for_data`` of the same bytes.
+
+        :param stream: A blocking binary file object, such as
+            ``open(path, "rb")`` or an S3 object body, read from its current
+            position in 1 MiB blocks, or an iterable of ``bytes`` chunks in
+            order. An empty stream gives the CID of empty data.
+        :return: The CID generated.
+
+        The caller opens and closes the stream and checks its length.
+        If reading fails, the error propagates and no CID is returned.
+        """
+        if hasattr(stream, "read"):
+            # A read that would block returns None, which update() rejects.
+            stream = iter(partial(stream.read, 1024 * 1024), b"")
+        digest = hashlib.sha3_256()
+        for chunk in stream:
+            digest.update(chunk)
+        return "0x" + digest.hexdigest()
 
 
 VBASE_OBJECT_TYPES = {
