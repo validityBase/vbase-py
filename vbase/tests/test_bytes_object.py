@@ -2,7 +2,7 @@
 
 import io
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from vbase.core.vbase_object import VBaseBytesObject
 
@@ -55,6 +55,32 @@ class TestBytesObject(unittest.TestCase):
                 VBaseBytesObject.get_cid_for_data(data),
             )
             self.assertFalse(stream.closed)
+
+    def test_file_reads_are_bounded(self):
+        """Request at most 1 MiB per read, including the final partial block."""
+        block_size = 1024 * 1024
+        data = b"a" * block_size + b"tail"
+        with (
+            io.BytesIO(data) as stream,
+            patch.object(stream, "read", wraps=stream.read) as read,
+        ):
+            cid = VBaseBytesObject.get_cid_for_stream(stream)
+            self.assertGreaterEqual(read.call_count, 2)
+            for request in read.call_args_list:
+                size = request.args[0] if request.args else -1
+                self.assertGreater(size, 0)
+                self.assertLessEqual(size, block_size)
+            self.assertEqual(cid, VBaseBytesObject.get_cid_for_data(data))
+
+    def test_file_reads_from_current_position(self):
+        """Hash only the unread suffix of a positioned stream."""
+        prefix = b"skip this prefix"
+        with io.BytesIO(prefix + b"abc") as stream:
+            stream.seek(len(prefix))
+            self.assertEqual(
+                VBaseBytesObject.get_cid_for_stream(stream),
+                VBaseBytesObject.get_cid_for_data(b"abc"),
+            )
 
     def test_would_block_rejected(self):
         """A read that would block raises instead of ending the stream."""
