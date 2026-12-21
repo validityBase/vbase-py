@@ -26,6 +26,9 @@ for prior changes.
 
 ### Fixed
 
+- Correct the documented return values of indexing and simulation methods,
+  the return annotations of failover indexing methods, and the description
+  of the asynchronous dataset factory.
 - Correct the README's supported Python versions, indexing retry description,
   and documentation links, and update contributor setup instructions.
 - Correct docstrings that named nonexistent parameters, contract functions,

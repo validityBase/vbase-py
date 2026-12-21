@@ -61,6 +61,20 @@
 - Regenerates `requirements/dev.txt`, `requirements/test.txt`, `requirements/docs.txt`, and `requirements/tools.txt`; the workflow fails if the committed lock files differ.
 - Installs `requirements/test.txt`, installs the package locally without dependency resolution, and runs `python -m pip check`.
 
+### `.github/workflows/regenerate-dependabot-locks.yml`
+
+- Apply the `regenerate-locks` label to a Dependabot Python PR to repair
+  duplicate hashes in its dependency lock files.
+- Runs on `pull_request_target` when the label is added and delegates to the
+  shared `regenerate-dependabot-locks.yml@v2` workflow. The shared workflow
+  checks that the PR belongs to Dependabot and comes from a `dependabot/pip/`
+  branch in this repository.
+- Regenerates the dev, test, docs, and tools locks with Python 3.11, using
+  the tools lock and the standard compilation profile. The dev and tools
+  locks allow unsafe packages during compilation.
+- Validates the regenerated locks against the original PR commit before
+  committing changes back to the Dependabot branch.
+
 ### `.github/workflows/run-pylint.yaml`
 
 - Runs on every pull request, including pull requests into `dev`, and on
