@@ -10,6 +10,14 @@ for prior changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- Correct the documented return values of indexing and simulation methods,
+  the return annotations of failover indexing methods, and the description
+  of the asynchronous dataset factory.
+
+## [2.2.0] - 2026-12-17
+
 ### Added
 
 - `VBaseBytesObject.get_cid_for_stream()` computes a CID from a blocking
@@ -26,9 +34,6 @@ for prior changes.
 
 ### Fixed
 
-- Correct the documented return values of indexing and simulation methods,
-  the return annotations of failover indexing methods, and the description
-  of the asynchronous dataset factory.
 - Correct the README's supported Python versions, indexing retry description,
   and documentation links, and update contributor setup instructions.
 - Correct docstrings that named nonexistent parameters, contract functions,
