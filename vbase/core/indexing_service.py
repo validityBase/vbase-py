@@ -173,7 +173,7 @@ class IndexingService(ABC):
 
         :param user: The address for the user who made the commitment.
         :param set_cid: The CID for the set containing the object.
-        :return: The commitment receipt for the last/latest user set commitment.
+        :return: The receipt for the latest object commitment within the set, or None.
         """
         raise NotImplementedError()
 

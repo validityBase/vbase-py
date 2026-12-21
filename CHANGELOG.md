@@ -10,6 +10,12 @@ for prior changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- Correct the documented return values of indexing and simulation methods,
+  the return annotations of failover indexing methods, and the description
+  of the asynchronous dataset factory.
+
 ## [2.2.0] - 2026-12-17
 
 ### Added
