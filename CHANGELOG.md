@@ -10,6 +10,8 @@ for prior changes.
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-17
+
 ### Added
 
 - `VBaseBytesObject.get_cid_for_stream()` computes a CID from a blocking
