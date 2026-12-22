@@ -26,7 +26,7 @@ class VBaseDatasetAsync(VBaseDataset):
     @classmethod
     async def create(cls, *args, **kwargs) -> "VBaseDatasetAsync":
         """Creates a vBase dataset object asynchronously.
-        A static async factory method that delegates to the synchronous constructor.
+        An async class method that delegates to the synchronous constructor.
         Offloads VBaseDataset constructor execution to the default event loop's executor.
 
         :param args: Arguments passed to the VBaseDataset constructor.

@@ -55,10 +55,10 @@ class FailoverIndexingService(IndexingService):  # pylint: disable=abstract-meth
             "find_user_objects", user, return_set_cids=return_set_cids
         )
 
-    def find_user_set_objects(self, user: str, set_cid: str) -> dict:
+    def find_user_set_objects(self, user: str, set_cid: str) -> list[dict]:
         return self._execute_with_failover("find_user_set_objects", user, set_cid)
 
-    def find_last_user_set_object(self, user: str, set_cid: str) -> dict:
+    def find_last_user_set_object(self, user: str, set_cid: str) -> dict | None:
         return self._execute_with_failover("find_last_user_set_object", user, set_cid)
 
     def find_objects(self, object_cids: list[str], return_set_cids=False) -> list[dict]:
@@ -66,12 +66,12 @@ class FailoverIndexingService(IndexingService):  # pylint: disable=abstract-meth
             "find_objects", object_cids, return_set_cids=return_set_cids
         )
 
-    def find_object(self, object_cid: str, return_set_cids=False) -> dict:
+    def find_object(self, object_cid: str, return_set_cids=False) -> list[dict]:
         return self._execute_with_failover(
             "find_object", object_cid, return_set_cids=return_set_cids
         )
 
-    def find_last_object(self, object_cid: str, return_set_cid=False) -> dict:
+    def find_last_object(self, object_cid: str, return_set_cid=False) -> dict | None:
         return self._execute_with_failover(
             "find_last_object", object_cid, return_set_cid=return_set_cid
         )

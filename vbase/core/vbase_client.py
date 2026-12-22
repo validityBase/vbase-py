@@ -304,7 +304,7 @@ class VBaseClient:
         self,
         ts: pd.DatetimeIndex,
         callback: Callable[[], Union[int, float, dict, pd.DataFrame]],
-    ) -> Union[pd.Series, pd.DataFrame]:
+    ) -> pd.Series:
         """Runs a point-in-time (PIT) simulation.
         PIT simulation executes callback for each t specified
         letting the callback see world state as it existed at that t.
@@ -320,7 +320,7 @@ class VBaseClient:
         :param ts: Times/timestamps for which callback should be called
             and PIT world state simulated.
         :param callback: The callback to call.
-        :return: The aggregated output of all callback invocations.
+        :return: A pandas Series indexed by ts, with one callback result per timestamp.
         """
         sim_records = []
         # Count the running simulations. The client leaves simulation mode
