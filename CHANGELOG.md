@@ -10,6 +10,8 @@ for prior changes.
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-22
+
 ### Fixed
 
 - Correct the documented return values of indexing and simulation methods,
