@@ -64,9 +64,9 @@ pip-compile --strip-extras --no-annotate --generate-hashes -o requirements/test.
 pip-compile --strip-extras --no-annotate --generate-hashes -o requirements/docs.txt requirements/docs.in
 ```
 
-To change the Web3 version used by the repository's CI environments, update
-`requirements/ci-constraints.in` and regenerate all three locks using the
-commands above. The `dev.in`, `test.in`, and `docs.in` inputs include this
+To change the Web3 version pinned in the development, test, and docs locks,
+update `requirements/ci-constraints.in` and regenerate all three locks using
+the commands above. The `dev.in`, `test.in`, and `docs.in` inputs include this
 constraint with `-c`; package metadata continues to use `requirements.in`.
 
 To add or update a development dependency:
