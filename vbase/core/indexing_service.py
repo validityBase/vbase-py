@@ -307,13 +307,13 @@ class Web3HTTPIndexingService(IndexingService):
     def _retry_node_call(self, node_call: Callable[..., Any], **kwargs: Any) -> Any:
         """Call a node function, retrying failed requests with backoff.
 
-        Transport errors (requests exceptions are OSErrors) and JSON-RPC error
-        responses from the node (Web3RPCError) are retried. A block that the
-        node does not have yet raises BlockNotFound, a Web3RPCError, so it is
-        retried too. Other errors, such as web3 validation errors for invalid
-        arguments, fail immediately.
-        The HTTP provider of Web3HTTPCommitmentService redacts URLs in both
-        kinds of errors, so the error raised after the last retry does not
+        Transport errors (requests exceptions are OSErrors), malformed JSON
+        responses (JSONDecodeError), and JSON-RPC error responses from the node
+        (Web3RPCError) are retried. A block that the node does not have yet raises
+        BlockNotFound, a Web3RPCError, so it is retried too. Other errors, such
+        as web3 validation errors for invalid arguments, fail immediately.
+        The HTTP provider of Web3HTTPCommitmentService redacts URLs in these
+        errors, so the error raised after the last retry does not
         show URL credentials. The provider sends each request once here
         (see _caller_retries), so its retries and these do not multiply.
 
@@ -328,7 +328,7 @@ class Web3HTTPIndexingService(IndexingService):
 
         return retry_call(
             attempt,
-            exceptions=(OSError, Web3RPCError),
+            exceptions=(OSError, json.JSONDecodeError, Web3RPCError),
             tries=self.RETRY_TRIES,
             delay=self.RETRY_DELAY,
             backoff=self.RETRY_BACKOFF,
