@@ -12,6 +12,9 @@ for prior changes.
 
 ### Fixed
 
+- `Web3HTTPIndexingService` retries malformed JSON responses from a node,
+  including HTML error pages returned with HTTP 200, using the existing bounded
+  retry policy for indexing reads.
 - Correct the documented return values of indexing and simulation methods,
   the return annotations of failover indexing methods, and the description
   of the asynchronous dataset factory.
