@@ -57,7 +57,8 @@ latest block. The service also reads the node's chain ID, the latest block
 number when `n_last_blocks` is set, and, in `find_user_sets()`, the timestamp
 of each block that holds a matching event, once per block. Requests that fail
 with a transport error, such as a refused connection, a timeout, or an HTTP
-error status, or with a JSON-RPC error from the node, are retried with
+error status, a malformed JSON response (for example, an HTML error page with
+HTTP 200), or a JSON-RPC error from the node, are retried with
 exponential backoff, and the last error is raised if all attempts fail. The SDK
 turns off web3's own retries for these requests, so the attempts do not
 multiply. Other errors, such as invalid query arguments, are raised without a
